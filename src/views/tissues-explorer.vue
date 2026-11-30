@@ -55,7 +55,7 @@
     <UPageHeader title="Tissues Explorer" />
     <UEmpty v-if="tissueDBQueryState.status === 'pending'" loading title="Loading" class="grow" />
     <UEmpty v-else-if="tissueDBQueryState.status === 'error'" icon="i-lucide-circle-x" class="grow"
-      title="Error loading tissue DB pages" :description="tissueDBQueryState.error"
+      title="Error loading tissue DB pages" :description="tissueDBQueryState.error.toString()"
     />
     <div v-else-if="tissueDBQueryState.status === 'success'"
       class="min-h-0 grow flex flex-row gap-4"

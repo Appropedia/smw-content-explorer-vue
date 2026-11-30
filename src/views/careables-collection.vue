@@ -1,3 +1,7 @@
+<!--
+  This component provides a view that lists sub pages of EDDIY, gathering thumbnails from different
+  sources such as the PageImages extension, images used by articles and embedded videos.
+-->
 <script setup>
   import { computed } from 'vue'
   import { useQuery } from '@pinia/colada'
@@ -24,7 +28,29 @@
   })
 
   //Obtain the thumbnails of all pages in this view
-  const pageThumbnails = useCareablesThumbnails()
+  const careablesThumbnails = useCareablesThumbnails()
+
+  //Gather all page data in a simplified format
+  const pageData = computed(() => {
+    return Object.fromEntries(
+      Object.entries(EDDIYQueryData.value.results).map(
+        ([title, properties]) => {
+          const thumbnail = careablesThumbnails.get('EDDIY/' + title)
+          return [
+            title,
+            {
+              pageDescription: properties.printouts['Page description'][0],
+              pageKeywords: properties.printouts['Page keywords'].join(', '),
+              url: properties.fullurl,
+              thumbnailUrl: thumbnail.url,
+              thumbnailStatus: thumbnail.status,
+              thumbnailError: thumbnail.error,
+            }
+          ]
+        }
+      )
+    )
+  })
 
   //UI configuration for the page hero element
   const pageHeroUIConfig = {
@@ -51,22 +77,23 @@
   </UPageHero>
   <UEmpty v-if="EDDIYQueryState.status === 'pending'" loading title="Loading" />
   <UEmpty v-else-if="EDDIYQueryState.status === 'error'" icon="i-lucide-circle-x"
-    title="Error loading EDDIY pages" :description="EDDIYQueryState.error"
+    title="Error loading EDDIY pages" :description="EDDIYQueryState.error.toString()"
   />
   <UPageGrid v-else-if="EDDIYQueryState.status === 'success'" class="py-4"
     :ui="{ base: 'gap-4' }"
   >
-    <UPageCard v-for="(pageProperties, pageName) in EDDIYQueryData.results" :key="pageName" reverse
-      :title="pageName" :description="pageProperties.printouts['Page description'][0]"
-      :to="pageProperties.fullurl" target="_blank"
+    <UPageCard v-for="(pageProperties, pageName) in pageData" :key="pageName" reverse
+      :title="pageName" :description="pageProperties.pageDescription" :to="pageProperties.url"
+      target="_blank"
     >
-      <img v-if="Object.keys(pageThumbnails).includes(pageName)" :src="pageThumbnails[pageName]"
-        class="mx-auto"
-      >
-      <UEmpty v-else loading />
+      <img v-if="pageProperties.thumbnailStatus === 'success'" :src="pageProperties.thumbnailUrl">
+      <UEmpty v-else-if="pageProperties.thumbnailStatus === 'pending'" loading />
+      <UEmpty v-else-if="pageProperties.thumbnailStatus === 'error'" icon="i-lucide-circle-x"
+        :description="pageProperties.thumbnailError.toString()"
+      />
       <template #footer>
         Keywords:
-        <i class="font-light">{{ pageProperties.printouts['Page keywords'].join(', ') }}</i>
+        <i class="font-light">{{ pageProperties.pageKeywords }}</i>
       </template>
     </UPageCard>
   </UPageGrid>

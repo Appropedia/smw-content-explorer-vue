@@ -66,7 +66,8 @@
     <div class="min-h-0 grow flex flex-row gap-4">
       <UEmpty v-if="pageSDGQueryState.status === 'pending'" loading title="Loading" />
       <UEmpty v-else-if="pageSDGQueryState.status === 'error'" icon="i-lucide-circle-x"
-        title="Error loading allowed values for Page SDG" :description="pageSDGQueryState.error"
+        title="Error loading allowed values for Page SDG"
+        :description="pageSDGQueryState.error.toString()"
       />
       <UScrollArea v-else-if="pageSDGQueryState.status === 'success'" class="shrink-0">
         <FilterButtonGroup filter-name="Page SDG" :items="filterButtonListItems"
@@ -76,7 +77,7 @@
 
       <UEmpty v-if="fabLabQueryState.status === 'pending'" loading title="Loading" class="grow" />
       <UEmpty v-else-if="fabLabQueryState.status === 'error'" icon="i-lucide-circle-x" class="grow"
-        title="Error loading fab lab pages" :description="fabLabQueryState.error"
+        title="Error loading fab lab pages" :description="fabLabQueryState.error.toString()"
       />
       <UScrollArea v-else-if="fabLabQueryState.status === 'success'" class="grow p-px"
         :items="filteredPages"

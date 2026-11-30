@@ -1,5 +1,5 @@
 import { computed } from 'vue'
-import { useBackgroundQuery } from '@/composables/background-query.js'
+import { useQuery } from '@pinia/colada'
 import { queryActionQuery } from '@/queries/mediawiki.js'
 
 const baseApiUrl = 'https://www.appropedia.org/w/api.php'   //Base URL for the wiki API
@@ -9,41 +9,101 @@ const nonCandidateImages = [                                //Images to discard 
   'File:EDDIY.png',
 ]
 
-//Get a reactive list of thumbnail links for each page in the 'Careable Collection' view, in the
-//form of the following structure: { pageName, thumbnailURL }
+//Gather thumbnail links from different sources for every page in the 'Careables Collection' view
+//and make them accessible as an object with a getter method that takes the article title and
+//returns the corresponding thumbnail link.
 export function useCareablesThumbnails() {
-  //Preliminary page information (includes tumbnails from the PageImages extension)
+  //Preliminary page information (includes thumbnails from the PageImages extension)
   const preliminaryPageInfo = usePreliminaryPageInfo()
 
   //Thumbnails obtained from wiki images
-  const wikiImageThumbnails = useWikiImageThumbnails(preliminaryPageInfo)
+  const wikiImageInfo = useWikiImageInfo(preliminaryPageInfo)
 
   //Thumbnails obtained from embedded videos
-  const embeddedVideoThumbnails = useEmbeddedVideoThumbnails(preliminaryPageInfo)
+  const embeddedVideoInfo = useEmbeddedVideoThumbnails(preliminaryPageInfo)
 
-  //Gather thumbnails from all sources above
-  return computed(() => {
-    return {
-      ...embeddedVideoThumbnails.value,
-      ...wikiImageThumbnails.value,
-      ...preliminaryPageInfo.value.pageImageThumbnails,
-    }
-  })
+  return {
+    //Thumbnail getter method
+    get: (pageTitle) => {
+      const { pageImageThumbnails, wikiImagePages, embeddedVideoPages } = preliminaryPageInfo.value
+
+      if (pageImageThumbnails.has(pageTitle)) {
+        //If the page has a thumbnail from the PageImages extension, use that thumbnail directly
+        return {
+          url: pageImageThumbnails.get(pageTitle),
+          status: 'success',
+          error: null,
+        }
+      }
+      else if (wikiImagePages.has(pageTitle)) {
+        //If the page has a thumbnail from a wiki image, reflect the thumbnail acquisition state
+        //from the corresponding computed object
+        const { thumbnails, status, error } = wikiImageInfo.value
+        return {
+          url: thumbnails.get(pageTitle),
+          status,
+          error,
+        }
+      }
+      else if (embeddedVideoPages.has(pageTitle)) {
+        //If the page has a thumbnail from an embedded video, reflect as well
+        const { thumbnails, status, error } = embeddedVideoInfo.value
+        return {
+          url: thumbnails.get(pageTitle),
+          status,
+          error,
+        }
+      }
+      else {
+        //If the page has thumbnail with no known source, its reflected status will depend on the
+        //state of the preliminary request
+        const { status, error } = preliminaryPageInfo.value
+
+        switch (status) {
+          case 'success':
+            //If the preliminary request has completed successfully already it means the provided
+            //page has no known thumbnail source at all
+            return {
+              url: undefined,
+              status: 'error',
+              error: new Error('Unknown thumbnail source'),
+            }
+          case 'pending':
+          case 'error':
+            //If the preliminary request is pending or an error happened the thumbnail source cannot
+            //be known (yet), so reflect the status
+            return {
+              url: undefined,
+              status,
+              error,
+            }
+        }
+      }
+    },
+  }
 }
 
 //Obtain preliminary page information from the mediawiki API and determine the most appropriate
 //thumbnail source for each page. Data is returned differently based on the source.
-//Return values, as a computed property:
-//- pageImageThumbnails: Thumbnails that can be obtained directly through the PageImages extension.
-//  This aligns with the intention of representing articles with images and is the simplest way of
-//  obtaining thumbnails, consequently being the the most preferred way as well. Data is returned as
-//  an object with article titles as keys and thumbnail URLs as values.
-//- wikiImagePages: Thumbnails that can be obtained from images available in the wiki. Data is
-//  returned as an object with image titles as keys and arrays of article titles as values (note:
-//  the same image can be used as a thumbnail by more than one article).
-//- embeddedVideoPages: Thumbnails that can be obtained from videos embedded in the articles. This
-//  is the least preferred way as it requires retrieving and parsing wikitext and depends on a third
-//  party platform. Data is returned as an array of article titles.
+//Returned object members, as a computed property:
+//- Thumbnail source fields:
+//  - pageImageThumbnails: Pages whose thumbnails were obtained directly through the PageImages
+//    extension. This aligns with the intention of representing articles with images and is the
+//    simplest way of obtaining thumbnails, consequently being the the most preferred way as well.
+//    Data is returned as a map with article titles as keys and thumbnail URLs as values.
+//  - wikiImagePages: Pages whose thumbnails can be obtained from images available in the wiki. This
+//    requires an additional query and is the second most preferred source. Data is returned as a
+//    set of article titles.
+//  - embeddedVideoPages: Pages whose thumbnails can be obtained from videos embedded in the
+//    articles. This is the least preferred way as it requires retrieving and parsing wikitext and
+//    depends on a third party platform. Data is returned as a set of article titles.
+//- Additional information fields:
+//  - wikiImages: Indicates which images in the wiki are used by the pages in the wikiImagePages
+//    set. Used for thumbnail retrieval in a subsequent request. Returned as a map with image titles
+//    as keys and arrays of article titles as values (note: a single image can be used as the
+//    thumbnail for one or more articles).
+//  - status: The status of the query used by this function, as returned by useQuery.
+//  - error: The error object for the aforementioned query.
 function usePreliminaryPageInfo() {
   //Query parameters
   const requestParams = {
@@ -59,23 +119,22 @@ function usePreliminaryPageInfo() {
   }
 
   //Create the query (triggers automatically)
-  const queryData = useBackgroundQuery(queryActionQuery(baseApiUrl, requestParams))
+  const { state } = useQuery(queryActionQuery(baseApiUrl, requestParams))
 
   return computed (() => {
-    const data = queryData.value
+    const { data, status, error } = state.value
     const result = {
-      pageImageThumbnails: {},
-      wikiImagePages: {},
-      embeddedVideoPages: [],
+      pageImageThumbnails: new Map(),
+      wikiImagePages: new Set(),
+      embeddedVideoPages: new Set(),
+      wikiImages: new Map(),
+      status,
+      error,
     }
 
-    //Return a semi-empty object if there's no data
-    if (data === undefined) {
-      return result
-    }
-
-    //Use the query data to generate the preliminary page information
-    for (const page of Object.values(data.pages)) {
+    //Use the query data to generate the preliminary page information (note: skipped entirely if
+    //data's not ready)
+    for (const page of Object.values(data?.pages ?? {})) {
       //Discard page translations (page titles containing two slashes)
       if (/.*\/.*\/.*/.test(page.title)) {
         continue
@@ -83,7 +142,7 @@ function usePreliminaryPageInfo() {
 
       //Thumbnails provided by the PageImages extension are preferred over any other option
       if (Object.hasOwn(page, 'thumbnail')) {
-        result.pageImageThumbnails[page.title.slice(parentPage.length)] = page.thumbnail.source
+        result.pageImageThumbnails.set(page.title, page.thumbnail.source)
         continue
       }
 
@@ -91,11 +150,20 @@ function usePreliminaryPageInfo() {
       if (Object.hasOwn(page, 'images')) {
         const imageCandidates = page.images.filter(i => !nonCandidateImages.includes(i.title))
         if (imageCandidates.length > 0) {
-          //Take the first image, as it's hopefully the most prominent one; then append the title of
-          //the page that contains it
+          //Take the first image, as it's hopefully the most prominent one
           const imageTitle = imageCandidates[0].title
-          result.wikiImagePages[imageTitle] ??= []
-          result.wikiImagePages[imageTitle].push(page.title)
+
+          //Classify the page in the corresponding source
+          result.wikiImagePages.add(page.title)
+
+          //Register the wiki image as being used as well
+          let pageTitles = result.wikiImages.get(imageTitle)
+          if (pageTitles === undefined) {
+            pageTitles = []
+            result.wikiImages.set(imageTitle, pageTitles)
+          }
+          pageTitles.push(page.title)
+
           continue
         }
       }
@@ -104,13 +172,13 @@ function usePreliminaryPageInfo() {
       if (Object.hasOwn(page, 'templates') &&
           page.templates.some(template => template.title === 'Template:Video'))
       {
-        result.embeddedVideoPages.push(page.title)
+        result.embeddedVideoPages.add(page.title)
         continue
       }
 
       //No image available for this title, use the fallback image instead
-      result.wikiImagePages[fallbackImage] ??= []
-      result.wikiImagePages[fallbackImage].push(page.title)
+      result.wikiImagePages[page.title] = fallbackImage
+      result.wikiImages.add(fallbackImage)
     }
 
     return result
@@ -118,37 +186,37 @@ function usePreliminaryPageInfo() {
 }
 
 //Request thumbnails from images on the wiki using the preliminary page information
-function useWikiImageThumbnails(preliminaryPageInfo) {
+//Returned object members, as a computed property:
+//- thumbnails: A map with article titles as keys and thumbnail URLs as values.
+//- status: The status of the query used by this function, as returned by useQuery.
+//- error: The error object for the aforementioned query.
+function useWikiImageInfo(preliminaryPageInfo) {
   //Reactivity-preserving aliases
-  const wikiImagePages = () => preliminaryPageInfo.value.wikiImagePages
+  const wikiImages = () => preliminaryPageInfo.value.wikiImages
 
   //Query parameters
   const requestParams = () => ({
-    titles: Object.keys(wikiImagePages()).join('|'),
+    titles: [...wikiImages().keys()].join('|'),
     prop: 'imageinfo',
     iiprop: 'url',
     iiurlwidth: '330',
   })
 
-  //Create the query (at least one wiki image page must be present in order to trigger it)
-  const queryData = useBackgroundQuery(() => ({
-    ...queryActionQuery(baseApiUrl, requestParams()),
-    enabled: () => Object.keys(wikiImagePages()).length > 0,
-  }))
+  //Create the query (passing a requested item count of 0 skips it)
+  const { state } = useQuery(() => queryActionQuery(baseApiUrl, requestParams(), wikiImages().size))
 
   return computed(() => {
-    const data = queryData.value
-    const result = {}
-
-    //Return an empty object if there's no data
-    if (data === undefined) {
-      return result
+    const { data, status, error } = state.value
+    const result = {
+      thumbnails: new Map(),
+      status,
+      error,
     }
 
-    //Gather the thumbnails obtained in the request
-    for (const image of Object.values(data.pages)) {
-      for (const pageTitle of wikiImagePages()[image.title]) {
-        result[pageTitle.slice(parentPage.length)] = image.imageinfo[0].thumburl
+    ///Gather the thumbnails obtained in the request (note: skipped entirely if data's not ready)
+    for (const image of Object.values(data?.pages ?? {})) {
+      for (const pageTitle of wikiImages().get(image.title)) {
+        result.thumbnails.set(pageTitle, image.imageinfo[0].thumburl)
       }
     }
 
@@ -157,35 +225,36 @@ function useWikiImageThumbnails(preliminaryPageInfo) {
 }
 
 //Obtain thumbnails for pages with embedded videos using the preliminary page information
+//Returned object members, as a computed property:
+//- thumbnails: A map with article titles as keys and thumbnail URLs as values.
+//- status: The status of the query used by this function, as returned by useQuery.
+//- error: The error object for the aforementioned query.
 function useEmbeddedVideoThumbnails(preliminaryPageInfo) {
   //Reactivity-preserving aliases
   const embeddedVideoPages = () => preliminaryPageInfo.value.embeddedVideoPages
 
   //Query parameters
   const requestParams = () => ({
-    titles: embeddedVideoPages().join('|'),
+    titles: [...embeddedVideoPages()].join('|'),
     prop: 'revisions',
     rvprop: 'content',
   })
 
-  //Create the query (at least one page with embedded videos must be present in order to trigger it)
-  const queryData = useBackgroundQuery(() => ({
-    ...queryActionQuery(baseApiUrl, requestParams()),
-    enabled: () => Object.keys(embeddedVideoPages()).length > 0,
-  }))
+  //Create the query (passing a requested item count of 0 skips it)
+  const { state } = useQuery(() => queryActionQuery(baseApiUrl, requestParams(),
+                                                    embeddedVideoPages().size))
 
   return computed(() => {
-    const data = queryData.value
-    const result = {}
-
-    //Return an empty object if there's no data
-    if (data === undefined) {
-      return result
+    const { data, status, error } = state.value
+    const result = {
+      thumbnails: new Map(),
+      status,
+      error,
     }
 
     //Use the wikitext in each page to infer the video thumbnail URL; skip to the next image in case
-    //of any error
-    for (const page of Object.values(data.pages)) {
+    //of any error (note: skipped entirely if data's not ready)
+    for (const page of Object.values(data?.pages ?? {})) {
       //This regex locates the first video template in the wikitext while providing a capture group
       //for the template parameter, which is the video URL
       const videoRegex = /{{\s*Video[\s\S]*video\s*=\s*(\S+)/
@@ -218,8 +287,7 @@ function useEmbeddedVideoThumbnails(preliminaryPageInfo) {
       }
 
       //Use the video ID to infer the thumbnail URL and add it to the reactive variable
-      result[page.title.slice(parentPage.length)] =
-        `https://i.ytimg.com/vi/${videoID}/mqdefault.jpg`
+      result.thumbnails.set(page.title, `https://i.ytimg.com/vi/${videoID}/mqdefault.jpg`)
     }
 
     return result
