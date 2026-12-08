@@ -10,12 +10,17 @@
     countPrintoutValues, removePageNamePrefix, sortResults
   } from '@/helpers/semantic-mediawiki.js'
   import { sortObject } from '@/helpers/misc-helpers.js'
-  import { useFilteredPages } from '@/composables/useFilteredPages.js'
-  import FilterButtonGroup from '@/components/FilterButtonGroup.vue'
+  import { useFilteredPages } from '@/composables/semantic-mediawiki.js'
+  import { useRouterViewStore } from '@/stores/router-view.js'
+
+  //The currently selected filter value is reflected in the router view store, so it can be restored
+  //when switching back to this view
+  const routerViewStore = useRouterViewStore()
+  const appliedFilter = routerViewStore.useEntry('applied filter')
 
   //Query used for obtaining all page data
   const { state: tissueDBQueryState } = useQuery(
-    () => askActionQuery(
+    askActionQuery(
       'https://www.appropedia.org/w/api.php',
       {
         conditions: '[[~TissueDB/Tissues/*]]',
@@ -29,7 +34,7 @@
   //present in the page data
   const radioButtonItems = computed(() => {
     //Get the count of each page keyword, then sort the keywords by count and then by name
-    let printoutCounts = countPrintoutValues(tissueDBQueryState.value.data)['Page keywords']
+    let printoutCounts = countPrintoutValues(tissueDBQueryState.value.data, 'Page keywords')
     printoutCounts = sortObject(printoutCounts)
     printoutCounts = sortObject(printoutCounts, (a, b) => b.value - a.value)
 
@@ -47,7 +52,11 @@
   })
 
   //Create a reactive list of filtered pages from the query data
-  const filteredPages = useFilteredPages(tissueDBQueryData, { 'Page keywords': 'disjunction' })
+  const filteredPages = useFilteredPages(
+    tissueDBQueryData,
+    () => ({ 'Page keywords': appliedFilter.value }),
+    { 'Page keywords': 'disjunction' }
+  )
 </script>
 
 <template>
@@ -61,14 +70,14 @@
       class="min-h-0 grow flex flex-row gap-4"
     >
       <UScrollArea class="shrink-0">
-        <FilterButtonGroup filter-name="Page keywords" button-type="radio" :items="radioButtonItems"
-          legend="Keywords" variant="card"
+        <URadioGroup v-model="appliedFilter" :items="radioButtonItems" legend="Keywords"
+          variant="card"
         />
       </UScrollArea>
       <UScrollArea class="grow" :ui="{ viewport: 'p-px' }">
         <template v-if="Object.keys(filteredPages).length === 0">Select a keyword</template>
         <TransitionGroup v-else tag="div" class="flex flex-col gap-2">
-          <div v-for="{ pageName, pageProperties } in filteredPages" :key="pageName">
+          <div v-for="(pageProperties, pageName) in filteredPages" :key="pageName">
             <UPageCard>
               <template #title>
                 <ULink :to="pageProperties.fullurl" active external target="_blank">

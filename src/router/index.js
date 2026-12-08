@@ -23,6 +23,11 @@ const router = createRouter({
       name: 'Careables Collection',
       component: () => import('@/views/careables-collection.vue'),
     },
+    {
+      path: '/global-field-ready',
+      name: 'Global Field Ready Portfolio',
+      component: () => import('@/views/global-field-ready.vue'),
+    },
   ],
 })
 

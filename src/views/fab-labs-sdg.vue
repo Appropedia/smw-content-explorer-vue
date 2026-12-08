@@ -8,13 +8,18 @@
   import { askActionQuery } from '@/queries/semantic-mediawiki.js'
   import {
     getAllowedValues, removePageNamePrefix, sortResults
-  }  from '@/helpers/semantic-mediawiki.js'
-  import { useFilteredPages } from '@/composables/useFilteredPages.js'
-  import FilterButtonGroup from '@/components/FilterButtonGroup.vue'
+  } from '@/helpers/semantic-mediawiki.js'
+  import { useFilteredPages } from '@/composables/semantic-mediawiki.js'
+  import { useRouterViewStore } from '@/stores/router-view.js'
+
+  //The currently selected filter values are reflected in the router view store, so they can be
+  //restored when switching back to this view
+  const routerViewStore = useRouterViewStore()
+  const appliedFilters = routerViewStore.useEntry('applied filters')
 
   //Query used for populating the filter list
   const { state: pageSDGQueryState } = useQuery(
-    () => askActionQuery(
+    askActionQuery(
       'https://www.appropedia.org/w/api.php',
       {
         conditions: '[[Property:Page SDG]]',
@@ -25,7 +30,7 @@
 
   //Query used for populating the page results
   const { state: fabLabQueryState } = useQuery(
-    () => askActionQuery(
+    askActionQuery(
       'https://www.appropedia.org/w/api.php',
       {
         conditions: '[[Category:Fab Labs SDG]] ' +    //Base category
@@ -39,9 +44,6 @@
 
   //Populate the filter checkbox group with all allowed values of the 'Page SDG' property
   const filterButtonListItems = computed(() => {
-    if (pageSDGQueryState.value.data === undefined)
-      return []   //Data not ready yet
-
     const values = getAllowedValues(pageSDGQueryState.value.data)['Page SDG']
 
     return values.map((v) => ({
@@ -57,7 +59,10 @@
   })
 
   //Create a reactive list of filtered pages from the query data
-  const filteredPages = useFilteredPages(fabLabQueryData)
+  const filteredPages = useFilteredPages(
+    fabLabQueryData,
+    () => ({ 'Page SDG': appliedFilters.value })
+  )
 </script>
 
 <template>
@@ -70,7 +75,7 @@
         :description="pageSDGQueryState.error.toString()"
       />
       <UScrollArea v-else-if="pageSDGQueryState.status === 'success'" class="shrink-0">
-        <FilterButtonGroup filter-name="Page SDG" :items="filterButtonListItems"
+        <UCheckboxGroup v-model="appliedFilters" :items="filterButtonListItems"
           legend="Sustainable Development Goals" variant="card"
         />
       </UScrollArea>
@@ -80,8 +85,7 @@
         title="Error loading fab lab pages" :description="fabLabQueryState.error.toString()"
       />
       <UScrollArea v-else-if="fabLabQueryState.status === 'success'" class="grow p-px"
-        :items="filteredPages"
-        v-slot="{ item: { pageName, pageProperties } }"
+        :items="Object.entries(filteredPages)" v-slot="{ item: [pageName, pageProperties] }"
         :virtualize="{ gap: 6, estimateSize: 240 }"
       >
         <UPageCard>

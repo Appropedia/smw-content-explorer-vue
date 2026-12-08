@@ -1,15 +1,29 @@
-//Sort an object using an optional sort function. The sort function takes values 'a' and 'b' as
-//objects in the form { key, value }.
-export function sortObject(obj, sortFunction) {
-  //Sort by key if no sort function is provided
-  const doSort = sortFunction ?? ((a, b) => a.key.localeCompare(b.key))
+//Apply sorting to objects in a fashion similar to Array.prototype.sort. The optional compare
+//function takes values 'a' and 'b' as objects in the form { key, value } and should return a
+//positive value, negative value or zero to indicate their order.
+export function sortObject(obj, compareFunction) {
+  //Sort by key if no compare function is provided
+  const doCompare = compareFunction ?? ((a, b) => a.key.localeCompare(b.key))
 
   //Decompose the object entries, sort them and reconstruct a new object
   return Object.fromEntries(
     Object.entries(obj).sort(
-      ([ka, va], [kb, vb]) => doSort({ key: ka, value: va }, { key: kb, value: vb })
+      ([ka, va], [kb, vb]) => doCompare({ key: ka, value: va }, { key: kb, value: vb })
     )
   )
+}
+
+//Apply mapping to objects in a fashion similar to Array.prototype.map. The callback function takes
+//the value, key and the original object as its parameters and returns the value for the new object.
+export function mapObject(obj, callbackFunction) {
+  return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, callbackFunction(v, k, obj)]))
+}
+
+//Apply filtering to objects in a fashion similar to Array.prototype.filter. The callback function
+//takes the value, key and the original object as its parameters and returns a truthy value to keep
+//the entry or a falsy value to discard it.
+export function filterObject(obj, callbackFunction) {
+  return Object.fromEntries(Object.entries(obj).filter(([k, v]) => callbackFunction(v, k, obj)))
 }
 
 //Given two objects that contain JSON data exclusively, merge the source into the destination by

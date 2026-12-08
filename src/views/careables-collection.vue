@@ -7,11 +7,12 @@
   import { useQuery } from '@pinia/colada'
   import { askActionQuery } from '@/queries/semantic-mediawiki.js'
   import { removePageNamePrefix, sortResults } from '@/helpers/semantic-mediawiki.js'
+  import { mapObject } from '@/helpers/misc-helpers.js'
   import { useCareablesThumbnails } from '@/composables/useCareablesThumbnails.js'
 
   //Query used for obtaining all page data
   const { state: EDDIYQueryState } = useQuery(
-    () => askActionQuery(
+    askActionQuery(
       'https://www.appropedia.org/w/api.php',
       {
         conditions: '[[~EDDIY/*]] ' +           //Base page
@@ -31,26 +32,20 @@
   const careablesThumbnails = useCareablesThumbnails()
 
   //Gather all page data in a simplified format
-  const pageData = computed(() => {
-    return Object.fromEntries(
-      Object.entries(EDDIYQueryData.value.results).map(
-        ([title, properties]) => {
-          const thumbnail = careablesThumbnails.get('EDDIY/' + title)
-          return [
-            title,
-            {
-              pageDescription: properties.printouts['Page description'][0],
-              pageKeywords: properties.printouts['Page keywords'].join(', '),
-              url: properties.fullurl,
-              thumbnailUrl: thumbnail.url,
-              thumbnailStatus: thumbnail.status,
-              thumbnailError: thumbnail.error,
-            }
-          ]
-        }
-      )
-    )
-  })
+  const pageData = computed(() => mapObject(
+    EDDIYQueryData.value.results,
+    (properties, title) => {
+      const thumbnail = careablesThumbnails.get('EDDIY/' + title)
+      return {
+        pageDescription: properties.printouts['Page description'][0],
+        pageKeywords: properties.printouts['Page keywords'].join(', '),
+        url: properties.fullurl,
+        thumbnailUrl: thumbnail.url,
+        thumbnailStatus: thumbnail.status,
+        thumbnailError: thumbnail.error,
+      }
+    }
+  ))
 
   //UI configuration for the page hero element
   const pageHeroUIConfig = {

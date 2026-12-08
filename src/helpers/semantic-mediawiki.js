@@ -1,4 +1,4 @@
-import { sortObject } from '@/helpers/misc-helpers.js'
+import { sortObject, mapObject } from '@/helpers/misc-helpers.js'
 
 //Obtain a clean set of allowed property values from a Semantic Mediawiki API response, in the form
 //of the following structure: { propertyName: [propertyValues] }
@@ -20,26 +20,39 @@ export function getAllowedValues(APIResult) {
   )
 }
 
-//Obtain the count of unique property values from a Semantic Mediawiki API response, in the form of
-//the following structure: { propertyName: { propertyValue: valueCount } }
-export function countPrintoutValues(APIResult) {
-  const printoutCounts = {}
-
-  //Accumulate the printout totals for each page
-  for (const pagePrintouts of Object.values(getPrintoutValues(APIResult))) {
-    //Accumulate the printout totals for each property
-    for (const [propertyName, propertyValues] of Object.entries(pagePrintouts)) {
-      printoutCounts[propertyName] ??= {}   //Initialize if property hasn't been seen before
-
-      //Accumulate the printout totals for each value
-      for (const value of propertyValues) {
-        printoutCounts[propertyName][value] ??= 0   //Initialize if value hasn't been seen before
-        printoutCounts[propertyName][value]++
-      }
+//Obtain the count of distinct values of specific properties in a Semantic Mediawiki API response,
+//in the form of one of the following structures:
+//- { propertyName: { propertyValue: valueCount } } if requiredProperties is an array of strings.
+//- { propertyValue: valueCount } if requiredProperties is a single string.
+export function countPrintoutValues(APIResult, requiredProperties) {
+  //Add the appearances of distinct property values to the current count
+  function addValues(valueCount, propertyValues) {
+    for (const value of propertyValues) {
+      valueCount[value] ??= 0   //Initialize if value hasn't been seen before
+      valueCount[value]++
     }
   }
 
-  return printoutCounts
+  //Array reduction callback for counting the appearances of distinct values for a single property
+  function countSingleProperty(acc, cur) {
+    addValues(acc, cur[requiredProperties])
+    return acc
+  }
+
+  //Array reduction callback for counting the appearances of distinct values for multiple properties
+  function countMultipleProperties(acc, cur) {
+    for (const property of requiredProperties) {
+      acc[property] ??= {}  //Initialize if property hasn't been seen before
+      addValues(acc[property], cur[property])
+    }
+    return acc
+  }
+
+  //Accumulate and return the printout totals for each page
+  return Object.values(getPrintoutValues(APIResult)).reduce(
+    Array.isArray(requiredProperties)? countMultipleProperties: countSingleProperty,
+    {}
+  )
 }
 
 //Obtain the printout values from all pages in a Semantic Mediawiki API response, in the form of the
@@ -52,9 +65,9 @@ export function getPrintoutValues(APIResult) {
 
   //Extract printout values from a page data structure
   function getPrintouts(pageData) {
-    return Object.fromEntries(
-      Object.entries(pageData.printouts)
-      .map(([propertyName, printoutData]) => [propertyName, getValues(propertyName, printoutData)])
+    return mapObject(
+      pageData.printouts,
+      (printoutData, propertyName) => getValues(propertyName, printoutData)
     )
   }
 
@@ -64,6 +77,7 @@ export function getPrintoutValues(APIResult) {
     switch (type) {
       case '_txt':
       case '_keyw':
+      case '_uri':
         //The printout data is an array of strings already, use it as is
         return printoutData
       case '_wpg':
@@ -75,10 +89,7 @@ export function getPrintoutValues(APIResult) {
   }
 
   //Extract and return printout values from all pages in the API response
-  return Object.fromEntries(
-    Object.entries(APIResult.results)
-    .map(([pageName, pageData]) => [pageName, getPrintouts(pageData)])
-  )
+  return mapObject(APIResult.results, pageData => getPrintouts(pageData))
 }
 
 //Remove the given prefix string from the names of the pages in a Semantic Mediawiki API response
