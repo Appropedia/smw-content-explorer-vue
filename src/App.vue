@@ -5,7 +5,7 @@
 
   const sidebarOpen = ref(true)
 
-  const navMenuItems = useRouter().getRoutes().filter(v => v.name).map((v) => ({
+  const navMenuItems = useRouter().getRoutes().filter(v => v.name === 'Global Field Ready Portfolio').map((v) => ({
     label: v.name,
     to: { name: v.name },
   }))
