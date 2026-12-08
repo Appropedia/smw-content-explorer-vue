@@ -24,6 +24,12 @@
           Exploration Topics
         </template>
         <UNavigationMenu :items="navMenuItems" orientation="vertical" />
+        <template #footer>
+          Powered by
+          <ULink to="https://www.appropedia.org" active external target="_blank">
+            Appropedia
+          </Ulink>
+        </template>
       </USidebar>
       <div class="flex flex-1 flex-col">
         <div class="h-(--ui-header-height) flex justify-between border-b border-default px-4">
