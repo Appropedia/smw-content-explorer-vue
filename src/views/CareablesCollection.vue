@@ -74,9 +74,7 @@
   <UEmpty v-else-if="EDDIYQueryState.status === 'error'" icon="i-lucide-circle-x"
     title="Error loading EDDIY pages" :description="EDDIYQueryState.error.toString()"
   />
-  <UPageGrid v-else-if="EDDIYQueryState.status === 'success'" class="py-4"
-    :ui="{ base: 'gap-4' }"
-  >
+  <UPageGrid v-else-if="EDDIYQueryState.status === 'success'" class="py-4" :ui="{ base: 'gap-4' }">
     <UPageCard v-for="(pageProperties, pageName) in pageData" :key="pageName" reverse
       :title="pageName" :description="pageProperties.pageDescription" :to="pageProperties.url"
       target="_blank"

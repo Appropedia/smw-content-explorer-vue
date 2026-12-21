@@ -2,8 +2,8 @@ import { ref, toRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { defineStore } from 'pinia'
 
-//This store is used to retain data for router views in the event they become unmounted, so that
-//they can be fully restored when mounted back.
+//This store implements the local view store interface and is used to retain data for router views
+//in the event they become unmounted, so that they can be fully restored when mounted back.
 export const useRouterViewStore = defineStore('router-view', () => {
   //This is used to access the current router path
   const route = useRoute()

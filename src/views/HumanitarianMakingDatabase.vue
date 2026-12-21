@@ -11,7 +11,8 @@
   } from '@/helpers/semantic-mediawiki.js'
   import { sortObject, mapObject } from '@/helpers/misc-helpers.js'
   import { useFilteredPages } from '@/composables/semantic-mediawiki.js'
-  import { useRouterViewStore } from '@/stores/router-view.js'
+  import { useRouterViewStore } from '@local-view-store'
+  import WindowVirtualScrollArea from '@/components/WindowVirtualScrollArea.vue'
 
   //Define the semantic properties used as filters for this view and set a merging rule for each
   const filters = {
@@ -65,23 +66,25 @@
   ))
 
   //Create a reactive list of filtered pages from the query data by applying the selected filter
-  const filteredPages = useFilteredPages(
-    GFRQueryData,
-    () => ({ [selectedFilter.value]: filterValues.value[selectedFilter.value] }),
-    () => ({ [selectedFilter.value]: filters[selectedFilter.value] })
-  )
+  const filteredPages = computed(() => Object.entries(
+    useFilteredPages(
+      GFRQueryData,
+      () => ({ [selectedFilter.value]: filterValues.value[selectedFilter.value] }),
+      () => ({ [selectedFilter.value]: filters[selectedFilter.value] })
+    ).value
+  ))
 </script>
 
 <template>
   <div class="flex flex-col h-full">
-    <UPageHeader title="Global Field Ready Portfolio" />
+    <UPageHeader title="Humanitarian Making Database" />
     <UEmpty v-if="GFRQueryState.status === 'pending'" loading title="Loading" class="grow"/>
     <UEmpty v-else-if="GFRQueryState.status === 'error'" icon="i-lucide-circle-x" class="grow"
       title="Error loading Global Field Ready Portfolio pages"
       :description="GFRQueryState.error.toString()"
     />
     <div v-else-if="GFRQueryState.status === 'success'" class="min-h-0 grow flex flex-row gap-4">
-      <UScrollArea :ui="{ viewport: 'gap-4' }" class="flex-1">
+      <UScrollArea :ui="{ viewport: 'gap-4' }" class="flex-1 sticky top-0 max-h-screen">
         <div class="flex flex-col">
           Filter by
           <USelect :items="filterNames" v-model="selectedFilter" />
@@ -91,11 +94,12 @@
           v-model="filterValues[selectedFilter]"
         />
       </UScrollArea>
-      <div v-if="Object.keys(filteredPages).length === 0" class="flex-2">
+      <div v-if="filteredPages.length === 0" class="flex-2">
         Select a {{ selectedFilter.toLowerCase().replace(/s$/, '') }}
       </div>
-      <UScrollArea v-else class="flex-2 p-px" :items="Object.entries(filteredPages)"
-        v-slot="{ item: [pageName, pageProperties] }" :virtualize="{ gap: 6, estimateSize: 200 }"
+      <WindowVirtualScrollArea v-else class="flex-2" :items="filteredPages"
+        v-slot="{ item: [pageName, pageProperties] }"
+        :virtualize="{ gap: 6, estimateSize: 200, getItemKey: (index) => filteredPages[index][0] }"
       >
         <UPageCard :title="pageName" :description="pageProperties.printouts['Page description'][0]"
           orientation="horizontal" reverse :to="pageProperties.fullurl" target="_blank"
@@ -122,7 +126,7 @@
             </div>
           </template>
         </UPageCard>
-      </UScrollArea>
+      </WindowVirtualScrollArea>
     </div>
   </div>
 </template>

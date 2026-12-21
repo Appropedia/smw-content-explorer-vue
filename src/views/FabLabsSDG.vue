@@ -10,7 +10,8 @@
     getAllowedValues, removePageNamePrefix, sortResults
   } from '@/helpers/semantic-mediawiki.js'
   import { useFilteredPages } from '@/composables/semantic-mediawiki.js'
-  import { useRouterViewStore } from '@/stores/router-view.js'
+  import { useRouterViewStore } from '@local-view-store'
+  import WindowVirtualScrollArea from '@/components/WindowVirtualScrollArea.vue'
 
   //The currently selected filter values are reflected in the router view store, so they can be
   //restored when switching back to this view
@@ -59,10 +60,12 @@
   })
 
   //Create a reactive list of filtered pages from the query data
-  const filteredPages = useFilteredPages(
-    fabLabQueryData,
-    () => ({ 'Page SDG': appliedFilters.value })
-  )
+  const filteredPages = computed(() => Object.entries(
+    useFilteredPages(
+      fabLabQueryData,
+      () => ({ 'Page SDG': appliedFilters.value })
+    ).value
+  ))
 </script>
 
 <template>
@@ -74,7 +77,8 @@
         title="Error loading allowed values for Page SDG"
         :description="pageSDGQueryState.error.toString()"
       />
-      <UScrollArea v-else-if="pageSDGQueryState.status === 'success'" class="shrink-0">
+      <UScrollArea v-else-if="pageSDGQueryState.status === 'success'"
+        class="shrink-0 sticky top-0 max-h-screen">
         <UCheckboxGroup v-model="appliedFilters" :items="filterButtonListItems"
           legend="Sustainable Development Goals" variant="card"
         />
@@ -84,9 +88,9 @@
       <UEmpty v-else-if="fabLabQueryState.status === 'error'" icon="i-lucide-circle-x" class="grow"
         title="Error loading fab lab pages" :description="fabLabQueryState.error.toString()"
       />
-      <UScrollArea v-else-if="fabLabQueryState.status === 'success'" class="grow p-px"
-        :items="Object.entries(filteredPages)" v-slot="{ item: [pageName, pageProperties] }"
-        :virtualize="{ gap: 6, estimateSize: 240 }"
+      <WindowVirtualScrollArea v-else-if="fabLabQueryState.status === 'success'" class="grow"
+        :items="filteredPages" v-slot="{ item: [pageName, pageProperties] }"
+        :virtualize="{ gap: 6, estimateSize: 240, getItemKey: (index) => filteredPages[index][0] }"
       >
         <UPageCard>
           <template #title>
@@ -108,7 +112,7 @@
             </ULink>
           </div>
         </UPageCard>
-      </UScrollArea>
+      </WindowVirtualScrollArea>
     </div>
   </div>
 </template>

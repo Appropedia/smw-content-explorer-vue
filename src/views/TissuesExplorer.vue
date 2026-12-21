@@ -11,7 +11,7 @@
   } from '@/helpers/semantic-mediawiki.js'
   import { sortObject } from '@/helpers/misc-helpers.js'
   import { useFilteredPages } from '@/composables/semantic-mediawiki.js'
-  import { useRouterViewStore } from '@/stores/router-view.js'
+  import { useRouterViewStore } from '@local-view-store'
 
   //The currently selected filter value is reflected in the router view store, so it can be restored
   //when switching back to this view
@@ -69,12 +69,12 @@
     <div v-else-if="tissueDBQueryState.status === 'success'"
       class="min-h-0 grow flex flex-row gap-4"
     >
-      <UScrollArea class="shrink-0">
+      <UScrollArea class="shrink-0 sticky top-0 max-h-screen">
         <URadioGroup v-model="appliedFilter" :items="radioButtonItems" legend="Keywords"
           variant="card"
         />
       </UScrollArea>
-      <UScrollArea class="grow" :ui="{ viewport: 'p-px' }">
+      <div class="grow">
         <template v-if="Object.keys(filteredPages).length === 0">Select a keyword</template>
         <TransitionGroup v-else tag="div" class="flex flex-col gap-2">
           <div v-for="(pageProperties, pageName) in filteredPages" :key="pageName">
@@ -94,7 +94,7 @@
             </UPageCard>
           </div>
         </TransitionGroup>
-      </UScrollArea>
+      </div>
     </div>
   </div>
 </template>
